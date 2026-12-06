@@ -949,6 +949,30 @@ tbody tr.no-spend .row-total {
 .assets-proj.hug { background:linear-gradient(135deg, #FBF0E4, #fff); border-color:#EAD5BC; }
 .assets-proj.done { background:linear-gradient(135deg, #E9F7E2, #fff); border-color:#BFE3B0; }
 .assets-empty { color:var(--ink-3); font-size:12px; padding:4px 2px 0; line-height:1.8; }
+/* 还款计划（v8.32）：只展示、不计入账务 */
+.repay-total {
+  display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;
+  background:linear-gradient(135deg, var(--mint-soft), #fff);
+  border:1px solid var(--mint); border-radius:12px; padding:12px 14px; margin-bottom:10px;
+}
+.repay-total .rt-label { font-size:13px; color:var(--ink-2); font-weight:600; }
+.repay-total .rt-value { font-size:22px; font-weight:800; color:var(--mint-dark); font-family:"SF Mono","Menlo",monospace; }
+.repay-total .rt-sub { font-size:11px; color:var(--ink-3); margin-left:auto; }
+.repay-item {
+  background:var(--cream); border:1px solid var(--line); border-radius:10px;
+  padding:9px 10px; margin-bottom:8px; position:relative;
+}
+.repay-item .rp-head { display:flex; align-items:center; gap:6px; margin-bottom:8px; }
+.repay-item .rp-head .rp-name {
+  flex:1; min-width:0; border:1px solid var(--line); border-radius:8px; padding:7px 9px;
+  font-size:14px; background:#fff; color:var(--ink); font-family:inherit; font-weight:600;
+}
+.repay-item .rp-head .rp-name:focus { outline:none; border-color:var(--mint-dark); }
+.repay-item .rp-status {
+  margin-top:6px; font-size:11px; color:var(--ink-3); line-height:1.6;
+}
+.repay-item .rp-status.on { color:var(--mint-dark); font-weight:700; }
+.repay-item .rp-status.off { opacity:.6; }
 
 /* ── 数据保险箱（v8.12）────────────────────────── */
 .backup-status {
@@ -1179,6 +1203,24 @@ tbody tr.no-spend .row-total {
     <div id="analyticsContent" data-page-node-id="W0rxjeqe1UbNLjohyDlukC"></div>
   </div>
 
+  <!-- ⑦ 还款计划（只展示，不计入账务计算） -->
+  <div class="card sortable-card" data-card="repay" id="repayCard"
+       ondragover="app.onCardDragOver(event)"
+       ondrop="app.onCardDrop(event,'repay')"
+       ondragend="app.onCardDragEnd(event)">
+    <div class="card-title sortable-handle" draggable="true" title="拖我可调整卡片顺序"
+         ondragstart="app.onCardDragStart(event,'repay')">
+      <span class="icon">📅</span> 还款计划
+      <span class="title-hint">（只展示 · 不计入账）</span>
+      <span class="budget-total" id="repayTotal"></span>
+      <span class="card-sort">
+        <button onclick="event.stopPropagation(); app.moveCard('repay',-1)" title="上移">↑</button>
+        <button onclick="event.stopPropagation(); app.moveCard('repay',1)" title="下移">↓</button>
+      </span>
+    </div>
+    <div id="repayBody"></div>
+  </div>
+
   <!-- 操作按钮 -->
   <div class="btn-row" data-page-node-id="9SROoYcKS69HOFPxLkx5cQ">
     <button class="btn btn-primary" onclick="app.generateReceipt()" data-page-node-id="DYThhcyiTQojWA9BdhUElI">🧾 生成月结小票</button>
@@ -1280,11 +1322,11 @@ const TODO_TYPES = {
 
 // 卡片默认顺序（可拖动或点 ↑↓ 调整，存 ledger_layout_v1）
 // 默认：收入置顶、提醒与待办置底
-const CARD_ORDER_DEFAULT = ['ledger', 'income', 'budget', 'summary', 'analytics', 'assets'];
+const CARD_ORDER_DEFAULT = ['ledger', 'income', 'budget', 'summary', 'analytics', 'assets', 'repay'];
 const CARD_NAMES = {
   income:'本月收入与扣款', budget:'预算', ledger:'每日记账',
   assets:'存款与外账', summary:'本月汇总', analytics:'统计分析',
-  backup:'数据保险箱', todo:'提醒与待办',
+  repay:'还款计划', backup:'数据保险箱', todo:'提醒与待办',
 };
 
 class LedgerApp {
@@ -1307,6 +1349,8 @@ class LedgerApp {
     this.assets = this._defaultAssets();
     this.assetsFormOpen = false;
     this.assetsEditId = null;
+    // 还款计划（📅 跨月全局，独立键 ledger_repay_plan_v1，只展示不计入账务）
+    this.repayPlan = [];
     // 数据保险箱（v8.12）
     this._backupHandle = null;
     this._backupPerm = null;
@@ -1316,6 +1360,7 @@ class LedgerApp {
     this.loadData();
     this.loadTodos();
     this.loadAssets();
+    this.loadRepayPlan();
     this.loadLayout();
     this.applyCardOrder();
     this.render();
@@ -1326,7 +1371,7 @@ class LedgerApp {
       if (e.target === e.currentTarget) this.closeDayEntry();
     });
     // 关闭/刷新前兜底保存，防止正在输入未失焦时丢失
-    window.addEventListener('beforeunload', () => { this.saveData(); this.saveAssets(); });
+    window.addEventListener('beforeunload', () => { this.saveData(); this.saveAssets(); this.saveRepayPlan(); });
     // 数据保险箱：恢复自动备份连接；本地为空而备份文件有数据时提示恢复
     this.initBackupLink();
     // 超过 7 天没备份，进页面时提醒一次
@@ -1566,6 +1611,7 @@ class LedgerApp {
     this.loadData();
     this.loadTodos();   // 多标签场景下重新读取，避免待办数据不一致
     this.loadAssets();  // 资产为跨月状态，不随月份变化，但保持一致读取
+    this.loadRepayPlan();  // 还款计划同为跨月状态，保持一致读取
     this.render();
   }
 
@@ -2268,6 +2314,7 @@ class LedgerApp {
     this.renderLedger();
     this.renderTracking();
     this.renderAssets();
+    this.renderRepayPlan();
     this.renderSummary();
     this.renderAnalytics();
     this.renderBackupCard();
@@ -3453,11 +3500,177 @@ class LedgerApp {
     this.showToast('已撤销，恢复为未清状态');
   }
 
+  // ──────────────────────────────────────────────
+  //  还款计划（📅 跨月全局，独立键 ledger_repay_plan_v1）
+  //  每条计划 = 每月固定「还款日 + 金额」，从「起始月」起循环 N 期（次数留空 = 一直还）
+  //  只做展示与提醒，不参与任何账务计算（收入/支出/预算/净资产均不受影响）
+  // ──────────────────────────────────────────────
+  get repayPlanKey() { return 'ledger_repay_plan_v1'; }
+
+  _curMonthKey() { return `${this.year}-${String(this.month).padStart(2, '0')}`; }
+
+  loadRepayPlan() {
+    const raw = localStorage.getItem(this.repayPlanKey);
+    let data = null;
+    if (raw) { try { data = JSON.parse(raw); } catch(e) {} }
+    const arr = (data && Array.isArray(data.plans)) ? data.plans : [];
+    this.repayPlan = arr.map(p => ({
+      id: p.id || ('r' + Math.random().toString(36).slice(2, 8)),
+      name: p.name != null ? String(p.name) : '',
+      day: p.day != null ? String(p.day) : '',
+      amount: p.amount != null ? String(p.amount) : '',
+      startMonth: p.startMonth != null ? String(p.startMonth) : '',
+      times: p.times != null ? String(p.times) : '',
+    }));
+  }
+
+  saveRepayPlan() {
+    this.flushRepayPlanInput();
+    const _wr = this._lsWrite(this.repayPlanKey, JSON.stringify({ plans: this.repayPlan }));
+    this.updateSaveStatus(_wr.ok, _wr.err);
+    this._scheduleAutoBackup();
+    this._scheduleCloudPush();
+  }
+
+  // 失焦前把正在编辑的值写回模型（与记账输入框同一机制）
+  flushRepayPlanInput() {
+    const el = document.activeElement;
+    if (!el || !el.id || el.id.indexOf('rp_') !== 0) return;
+    const parts = el.id.split('_');
+    if (parts.length < 3) return;
+    const fieldMap = { name:'name', day:'day', amount:'amount', month:'startMonth', times:'times' };
+    const field = fieldMap[parts[1]];
+    if (!field) return;
+    const id = parts.slice(2).join('_');
+    const p = (this.repayPlan || []).find(x => x.id === id);
+    if (!p) return;
+    p[field] = el.value;
+  }
+
+  // 该计划当月是否在还款周期内
+  _repayActiveInMonth(p) {
+    const mk = p.startMonth;
+    if (!mk || !/^\d{4}-\d{2}$/.test(mk)) return true;   // 没填起始月 → 视为一直有效
+    const sy = +mk.slice(0, 4), sm = +mk.slice(5, 7);
+    const curIndex = (this.year - sy) * 12 + (this.month - sm);  // 0 = 起始月
+    if (curIndex < 0) return false;                              // 还没开始
+    const times = parseInt(p.times, 10);
+    if (!times || times <= 0) return true;                        // 循环次数留空/0 = 一直还
+    return curIndex < times;                                      // 在 N 期之内
+  }
+
+  // 当月总还款金额（只统计仍在周期内的计划）
+  _repayMonthTotal() {
+    let total = 0, count = 0;
+    (this.repayPlan || []).forEach(p => {
+      if (!this._repayActiveInMonth(p)) return;
+      total += this._assetNum(p.amount);
+      count++;
+    });
+    return { total: this._round2(total), count };
+  }
+
+  // 状态文案：第几期 / 未开始 / 已还清 / 循环中
+  _repayStatusText(p) {
+    const mk = p.startMonth;
+    if (!mk || !/^\d{4}-\d{2}$/.test(mk)) {
+      return `<div class="rp-status on">循环中（每月还）</div>`;
+    }
+    const sy = +mk.slice(0, 4), sm = +mk.slice(5, 7);
+    const curIndex = (this.year - sy) * 12 + (this.month - sm);
+    const times = parseInt(p.times, 10);
+    if (curIndex < 0) {
+      return `<div class="rp-status off">${sy}年${sm}月开始</div>`;
+    }
+    if (times && times > 0) {
+      if (curIndex >= times) {
+        return `<div class="rp-status off">已还清（共 ${times} 期）</div>`;
+      }
+      return `<div class="rp-status on">第 ${curIndex + 1}/${times} 期</div>`;
+    }
+    return `<div class="rp-status on">已循环 ${curIndex + 1} 个月</div>`;
+  }
+
+  updateRepayTotal() {
+    const el = document.getElementById('repayTotal');
+    if (!el) return;
+    const { total, count } = this._repayMonthTotal();
+    el.innerHTML = (total > 0 || count > 0)
+      ? `<span class="bt-label">📅 当月应还</span><span class="bt-value" style="color:var(--mint-dark);">¥${this._money(total)}</span>`
+      : `<span class="bt-label">📅 当月应还</span><span class="bt-value">¥0</span>`;
+  }
+
+  renderRepayPlan() {
+    this.updateRepayTotal();
+    const el = document.getElementById('repayBody');
+    if (!el) return;
+    const esc = s => this._escapeHtml(s == null ? '' : String(s));
+    const { total, count } = this._repayMonthTotal();
+    const plans = (this.repayPlan || []).slice().sort((a, b) => {
+      const da = parseInt(a.day, 10), db = parseInt(b.day, 10);
+      const na = isNaN(da) ? 99 : da, nb = isNaN(db) ? 99 : db;
+      return na - nb;
+    });
+
+    const item = p => `
+      <div class="repay-item">
+        <div class="rp-head">
+          <input class="rp-name" id="rp_name_${p.id}" value="${esc(p.name)}" placeholder="名称"
+            onchange="app.setRepayField('${p.id}','name',this.value)">
+          <button class="del-col-btn" style="position:static;opacity:.6;" onclick="app.deleteRepayPlan('${p.id}')" title="删除这条还款计划">×</button>
+        </div>
+        <div class="assets-save-grid">
+          <div class="as-field"><label>每月还款日</label><input class="num" id="rp_day_${p.id}" type="number" step="1" min="1" max="31" inputmode="numeric" value="${esc(p.day)}" placeholder="几号"
+            onchange="app.setRepayField('${p.id}','day',this.value)"></div>
+          <div class="as-field"><label>每月金额</label><input class="num" id="rp_amount_${p.id}" type="number" step="0.01" min="0" inputmode="decimal" value="${this._numDisp(p.amount)}" placeholder="金额"
+            onchange="app.setRepayField('${p.id}','amount',this.value)" onfocus="app.numFocus(this)" onblur="app.numBlur(this)"></div>
+          <div class="as-field"><label>起始月</label><input id="rp_month_${p.id}" type="month" value="${esc(p.startMonth)}"
+            onchange="app.setRepayField('${p.id}','startMonth',this.value)"></div>
+          <div class="as-field"><label>循环次数</label><input class="num" id="rp_times_${p.id}" type="number" step="1" min="1" inputmode="numeric" value="${esc(p.times)}" placeholder="留空=一直"
+            onchange="app.setRepayField('${p.id}','times',this.value)"></div>
+        </div>
+        ${this._repayStatusText(p)}
+      </div>`;
+
+    el.innerHTML = `
+      <div class="repay-total">
+        <span class="rt-label">${this.year}年${this.month}月应还</span>
+        <span class="rt-value">¥${this._money(total)}</span>
+        <span class="rt-sub">${count} 笔 · 只展示不计入账</span>
+      </div>
+      ${plans.length ? plans.map(item).join('') : '<div class="assets-empty">暂无还款计划，点下方「＋ 添加还款」</div>'}
+      <div style="margin-top:2px;">
+        <button class="mini-btn ok" onclick="app.addRepayPlan()">＋ 添加还款</button>
+      </div>
+    `;
+  }
+
+  addRepayPlan() {
+    const p = { id: 'r' + Math.random().toString(36).slice(2, 8), name:'', day:'', amount:'', startMonth: this._curMonthKey(), times:'' };
+    (this.repayPlan || (this.repayPlan = [])).push(p);
+    this.saveRepayPlan();
+    this.renderRepayPlan();
+  }
+
+  setRepayField(id, field, value) {
+    const p = (this.repayPlan || []).find(x => x.id === id);
+    if (!p) return;
+    p[field] = value;
+    this.saveRepayPlan();
+    this.renderRepayPlan();
+  }
+
+  deleteRepayPlan(id) {
+    this.repayPlan = (this.repayPlan || []).filter(x => x.id !== id);
+    this.saveRepayPlan();
+    this.renderRepayPlan();
+  }
+
   // 收入区动态渲染：名称可编辑、右上×可删除、末尾「＋ 添加项目」
   // ══════════════════════════════════════════════════
   //  卡片排序（拖标题栏 或 点 ↑↓，顺序存 ledger_layout_v1）
   // ══════════════════════════════════════════════════
-  get layoutKey() { return 'ledger_layout_v3'; }
+  get layoutKey() { return 'ledger_layout_v4'; }
 
   loadLayout() {
     const raw = localStorage.getItem(this.layoutKey);
@@ -3492,7 +3705,7 @@ class LedgerApp {
   get trashKey() { return 'ledger_trash_v1'; }
   get writeAtKey() { return 'ledger_write_at_v1'; }
 
-  _globalBackupKeys() { return ['ledger_todos_v1', 'ledger_layout_v3', 'ledger_assets_v1']; }
+  _globalBackupKeys() { return ['ledger_todos_v1', 'ledger_layout_v4', 'ledger_assets_v1', 'ledger_repay_plan_v1']; }
 
   /** 收集全部需要备份的键：所有月份账目 + 3 个跨月全局键 */
   _collectBackupKeys() {
@@ -3616,7 +3829,7 @@ class LedgerApp {
       has ? replaced++ : added++;
     });
     this._markBackedUp('import');
-    this.loadData(); this.loadTodos(); this.loadAssets(); this.loadLayout();
+    this.loadData(); this.loadTodos(); this.loadAssets(); this.loadRepayPlan(); this.loadLayout();
     this.applyCardOrder();
     this.render();
     const tail = mode === 'replace' ? `新增 ${added} 项、替换 ${replaced} 项` : `新增 ${added} 项、跳过已有 ${skipped} 项`;
@@ -3789,7 +4002,7 @@ class LedgerApp {
     if (!confirm(`确定还原「${item.label}」吗？\n\n会以回收站里这份为准，覆盖当前同名数据。`)) return;
     Object.entries(item.keys || {}).forEach(([k, v]) => localStorage.setItem(k, v));
     localStorage.setItem(this.trashKey, JSON.stringify(list.filter(t => t.id !== id)));
-    this.loadData(); this.loadTodos(); this.loadAssets(); this.loadLayout();
+    this.loadData(); this.loadTodos(); this.loadAssets(); this.loadRepayPlan(); this.loadLayout();
     this.applyCardOrder();
     this.render();
     this.showToast(`「${item.label}」已还原 ✅`);
@@ -3828,7 +4041,7 @@ class LedgerApp {
 
   // ── ⑥ 渲染 ────────────────────────────────────
   // ══════════════════════════════════════════════════════════
-  //  📐 收入项·存款目标不再溢出卡片（minmax(0,1fr)）+ 删「默认…」提示 + 输入框风格统一（v8.31） + 🏷️ 当前存款→当月存款·存款外账下沉·存款目标两列（v8.30） + 📱 记账弹框可滚动·按钮固定（v8.29） + 🗑️ 删「提醒与待办」+「数据保险箱」卡片·备份改为底部按钮·存款外账去解释词（v8.28） + 🧹 界面精简·每日记账置顶·保险箱只留「立即备份」（v8.27） + 🧾 总欠款自动抵累计结余（v8.26） + 💰 当月存款=本月结余（v8.25） + 🔒 各记各的·不共享（v8.24） + 💾 保存失败不静默（v8.23） + ☁️ 云同步（v8.17/v8.22 诚实化） + 📍 数据位置（v8.18） + 📝 备注不丢（v8.19） + 🔍 单项 Top5（v8.20/v8.21 饼图修复）
+  //  📅 还款计划（循环次数·当月应还总额·只展示不计入账）（v8.32） + 📐 收入项·存款目标不再溢出卡片（minmax(0,1fr)）+ 删「默认…」提示 + 输入框风格统一（v8.31） + 🏷️ 当前存款→当月存款·存款外账下沉·存款目标两列（v8.30） + 📱 记账弹框可滚动·按钮固定（v8.29） + 🗑️ 删「提醒与待办」+「数据保险箱」卡片·备份改为底部按钮·存款外账去解释词（v8.28） + 🧹 界面精简·每日记账置顶·保险箱只留「立即备份」（v8.27） + 🧾 总欠款自动抵累计结余（v8.26） + 💰 当月存款=本月结余（v8.25） + 🔒 各记各的·不共享（v8.24） + 💾 保存失败不静默（v8.23） + ☁️ 云同步（v8.17/v8.22 诚实化） + 📍 数据位置（v8.18） + 📝 备注不丢（v8.19） + 🔍 单项 Top5（v8.20/v8.21 饼图修复）
   //  账目自动存到云端：换手机 / 清缓存 / 换入口都不会丢，
   //  也不用手找备份文件。后端是 CloudBase 云函数，前端零 SDK。
   //  ⚠️ 数据隔离（v8.24 · 老妹定的规矩）：【每人一份，各记各的，绝不共享】。
@@ -4087,7 +4300,7 @@ class LedgerApp {
     Object.keys(rec.payload.keys || {}).forEach(function (k) {
       if (localStorage.getItem(k) == null) { localStorage.setItem(k, rec.payload.keys[k]); added++; }
     });
-    if (added) { this.loadData(); this.loadTodos(); this.loadAssets(); this.loadLayout(); this.render(); }
+    if (added) { this.loadData(); this.loadTodos(); this.loadAssets(); this.loadRepayPlan(); this.loadLayout(); this.render(); }
     this._setCloudMeta({ status: 'ok', lastAt: Date.now(), error: '' });
     if (added) this.showToast('☁️ 云端有 ' + added + ' 项新数据，已合并');
     this.renderBackupCard();
@@ -4168,7 +4381,7 @@ class LedgerApp {
     if (!confirm('回到 ' + new Date(s.at).toLocaleString('zh-CN') + ' 的状态？\n\n（现在的数据会先进回收站，还能再换回来）')) return;
     this._trashPush('回滚前的当前数据', this._collectBackupKeys());
     Object.keys(s.keys || {}).forEach(function (k) { localStorage.setItem(k, s.keys[k]); });
-    this.loadData(); this.loadTodos(); this.loadAssets(); this.loadLayout();
+    this.loadData(); this.loadTodos(); this.loadAssets(); this.loadRepayPlan(); this.loadLayout();
     this.applyCardOrder(); this.render();
     this.showToast('已回滚');
   }
