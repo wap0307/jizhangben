@@ -497,6 +497,14 @@ tbody tr.no-spend .row-total {
 .sortable-card.dragging { opacity:.4; }
 .sortable-card.drag-over { outline:2px dashed var(--mint-dark); outline-offset:3px; }
 
+/* ── 卡片折叠（v8.34）：点标题栏收起/展开，除「每日记账」「本月汇总」外默认折叠 ── */
+.card.collapsed .card-body { display:none; }
+.card-collapse-chevron {
+  font-size:11px; color:var(--ink-3); margin-left:2px;
+  transition:transform .15s ease; display:inline-block;
+}
+.card.collapsed .card-collapse-chevron { transform:rotate(-90deg); }
+
 /* ── 提醒与待办（Todo / 未来财务事项时间轴） ── */
 .todo-alert {
   display:flex; align-items:center; gap:8px; flex-wrap:wrap;
@@ -1114,9 +1122,10 @@ tbody tr.no-spend .row-total {
        ondragover="app.onCardDragOver(event)"
        ondrop="app.onCardDrop(event,'income')"
        ondragend="app.onCardDragEnd(event)" data-page-node-id="ix5DeePd1vux0HncGSFWLe">
-    <div class="card-title sortable-handle" draggable="true" title="拖我可调整卡片顺序"
+    <div class="card-title sortable-handle" draggable="true" title="点击收起/展开 · 拖我可调整顺序"
+         onclick="app.toggleCard('income')"
          ondragstart="app.onCardDragStart(event,'income')" data-page-node-id="Wwz7R3AGpjsIwWPGMFcwjt">
-      <span class="icon" data-page-node-id="vaLV7rZprBl9HOiXXKhzU8">💼</span> 本月收入与扣款
+      <span class="icon" data-page-node-id="vaLV7rZprBl9HOiXXKhzU8">💼</span> 本月收入与扣款 <span class="card-collapse-chevron">▾</span>
       <span class="title-hint" data-page-node-id="CMhTOktso1jONpNkdfON1M">（名称可编辑 · 右上×删除）</span>
       <span class="budget-total" id="incomeTotal" data-page-node-id="tZD6tQ2ezXh2IibchuVKzu"></span>
       <button class="expand-btn" onclick="event.stopPropagation(); app.addIncomeItem()" title="添加一个收入/扣款项目" data-page-node-id="mhgd6zdEfEamJEcLujxbrj">＋ 项目</button>
@@ -1125,7 +1134,9 @@ tbody tr.no-spend .row-total {
         <button onclick="event.stopPropagation(); app.moveCard('income',1)" title="下移" data-page-node-id="a5l7SORa4PXTln7I9Nrck7">↓</button>
       </span>
     </div>
-    <div class="tracking-grid" id="incomeGrid" data-page-node-id="jzurR2QHNvwIuSEeN06o6r"></div>
+    <div class="card-body">
+      <div class="tracking-grid" id="incomeGrid" data-page-node-id="jzurR2QHNvwIuSEeN06o6r"></div>
+    </div>
   </div>
 
   <!-- ② 类别管理 & 预算 -->
@@ -1133,20 +1144,21 @@ tbody tr.no-spend .row-total {
        ondragover="app.onCardDragOver(event)"
        ondrop="app.onCardDrop(event,'budget')"
        ondragend="app.onCardDragEnd(event)" data-page-node-id="cZgt1zjHhQnZVKQ3CzIcPY">
-    <div class="card-title budget-card-title sortable-handle" onclick="app.toggleBudget()" title="点击整行可收起/展开 · 拖我可调整顺序"
+    <div class="card-title budget-card-title sortable-handle" onclick="app.toggleCard('budget')" title="点击收起/展开 · 拖我可调整顺序"
          draggable="true"
          ondragstart="app.onCardDragStart(event,'budget')" data-page-node-id="CC5tSePD6YEaZ0trhJwI9A">
-      <span class="icon" data-page-node-id="8MSfU2IJvaCDAUgAPcfinu">🏷️</span> 预算
+      <span class="icon" data-page-node-id="8MSfU2IJvaCDAUgAPcfinu">🏷️</span> 预算 <span class="card-collapse-chevron">▾</span>
       <span class="title-hint" data-page-node-id="tWsTSibINfR6PUKEBtb3XV">（名称点击编辑 · 右上×删除）</span>
       <span class="budget-total" id="budgetTotal" data-page-node-id="AHvWVNNBs2xvwAf0pm3gSD"></span>
       <button class="expand-btn" onclick="event.stopPropagation(); app.addColumn()" title="添加一个类别" data-page-node-id="R7gDGQVSBRkH44HFyB7L92">＋ 类别</button>
-      <span class="budget-toggle" id="budgetToggle" data-page-node-id="6dMBlKzhsnOhPL6pfqgFBQ">收起 ▲</span>
       <span class="card-sort" data-page-node-id="0jGRmiotZTjjDxnRua7D73">
         <button onclick="event.stopPropagation(); app.moveCard('budget',-1)" title="上移" data-page-node-id="X1NReWOCwpUT9Wqgt44dVj">↑</button>
         <button onclick="event.stopPropagation(); app.moveCard('budget',1)" title="下移" data-page-node-id="LEy3wHetdsE9QqNm4Nj7vN">↓</button>
       </span>
     </div>
-    <div class="budget-grid" id="budgetGrid" data-page-node-id="4rMU4rg4omw5P4Y2pFE8ul"></div>
+    <div class="card-body">
+      <div class="budget-grid" id="budgetGrid" data-page-node-id="4rMU4rg4omw5P4Y2pFE8ul"></div>
+    </div>
   </div>
 
   <!-- 无花销日统计条（非卡片，固定跟在「预算」卡片后面） -->
@@ -1157,14 +1169,15 @@ tbody tr.no-spend .row-total {
        ondragover="app.onCardDragOver(event)"
        ondrop="app.onCardDrop(event,'ledger')"
        ondragend="app.onCardDragEnd(event)" data-page-node-id="cy859N80O4zDKe1U4Im5OM">
-    <div class="card-title sortable-handle" draggable="true" title="拖我可调整卡片顺序"
+    <div class="card-title sortable-handle" draggable="true" title="点击收起/展开 · 拖我可调整顺序"
+         onclick="app.toggleCard('ledger')"
          ondragstart="app.onCardDragStart(event,'ledger')" data-page-node-id="TJX6OjMJZSLk2pFSoROEpE">
-      <span class="icon" data-page-node-id="RAcKW9wS5djggZFRCz9oM7">📋</span> 每日记账
+      <span class="icon" data-page-node-id="RAcKW9wS5djggZFRCz9oM7">📋</span> 每日记账 <span class="card-collapse-chevron">▾</span>
       <span style="margin-left:auto;display:flex;gap:6px;align-items:center;" data-page-node-id="LgWIt7nCkkRtYHL2BQ14Cq">
-        <button class="expand-btn" id="expandLedgerBtn" onclick="app.toggleLedgerExpand()" data-page-node-id="jmSlBlH4jGyETmdKEHDibF">⤢ 展开全部</button>
+        <button class="expand-btn" id="expandLedgerBtn" onclick="event.stopPropagation(); app.toggleLedgerExpand()" data-page-node-id="jmSlBlH4jGyETmdKEHDibF">⤢ 展开全部</button>
         <span class="view-toggle" data-page-node-id="a2eE8DlrILjqKgJFgVcyPR">
-          <button id="viewCalBtn" class="active" onclick="app.switchView('calendar')" data-page-node-id="FsV9gvPImHxlovY9zdFN9N">📅 日历</button>
-          <button id="viewTabBtn" onclick="app.switchView('table')" data-page-node-id="dgmz0qNMcjmQbiK1nFarm0">📋 表格</button>
+          <button id="viewCalBtn" class="active" onclick="event.stopPropagation(); app.switchView('calendar')" data-page-node-id="FsV9gvPImHxlovY9zdFN9N">📅 日历</button>
+          <button id="viewTabBtn" onclick="event.stopPropagation(); app.switchView('table')" data-page-node-id="dgmz0qNMcjmQbiK1nFarm0">📋 表格</button>
         </span>
         <span class="card-sort" data-page-node-id="TgPbCgRHR92ST4j4qqFqjJ">
           <button onclick="event.stopPropagation(); app.moveCard('ledger',-1)" title="上移" data-page-node-id="8PTRVG0B9VqtyaYT1cAxVK">↑</button>
@@ -1172,7 +1185,9 @@ tbody tr.no-spend .row-total {
         </span>
       </span>
     </div>
-    <div id="calendarContainer" class="ledger-viewport" data-page-node-id="QkKCVY9zmsuBssbSfbNBtM"></div>
+    <div class="card-body">
+      <div id="calendarContainer" class="ledger-viewport" data-page-node-id="QkKCVY9zmsuBssbSfbNBtM"></div>
+    </div>
   </div>
 
   <!-- ④ 存款与外账（跨月全局状态，不按月） -->
@@ -1180,17 +1195,20 @@ tbody tr.no-spend .row-total {
        ondragover="app.onCardDragOver(event)"
        ondrop="app.onCardDrop(event,'assets')"
        ondragend="app.onCardDragEnd(event)" data-page-node-id="6HliSdx539WvdJLgyHdsFA">
-    <div class="card-title sortable-handle" draggable="true" title="拖我可调整卡片顺序"
+    <div class="card-title sortable-handle" draggable="true" title="点击收起/展开 · 拖我可调整顺序"
+         onclick="app.toggleCard('assets')"
          ondragstart="app.onCardDragStart(event,'assets')" data-page-node-id="mB0OF3VD05hnrdf27m2kIv">
-      <span class="icon" data-page-node-id="xgo8Bfokn4fUsE5FEZN5yl">🏦</span> 存款与外账
+      <span class="icon" data-page-node-id="xgo8Bfokn4fUsE5FEZN5yl">🏦</span> 存款与外账 <span class="card-collapse-chevron">▾</span>
       <span class="budget-total" id="assetsTotal" data-page-node-id="rrBHzfoaoP33jfkNKytqtZ"></span>
       <span class="card-sort" data-page-node-id="Oq0Pr81OFUHX4PuMSuORwr">
         <button onclick="event.stopPropagation(); app.moveCard('assets',-1)" title="上移" data-page-node-id="klBwzLAS92WiDf4WMxGM7b">↑</button>
         <button onclick="event.stopPropagation(); app.moveCard('assets',1)" title="下移" data-page-node-id="WMemz9Af3xGp8xjlUxKNwE">↓</button>
       </span>
     </div>
-    <div id="assetsSummary" data-page-node-id="GhN8fjLFhTY6amOfiwqr6w"></div>
-    <div id="assetsBody" data-page-node-id="XV2tiRmnQnuDOUZiFeUwXQ"></div>
+    <div class="card-body">
+      <div id="assetsSummary" data-page-node-id="GhN8fjLFhTY6amOfiwqr6w"></div>
+      <div id="assetsBody" data-page-node-id="XV2tiRmnQnuDOUZiFeUwXQ"></div>
+    </div>
   </div>
 
   <!-- ⑤ 汇总 -->
@@ -1198,15 +1216,18 @@ tbody tr.no-spend .row-total {
        ondragover="app.onCardDragOver(event)"
        ondrop="app.onCardDrop(event,'summary')"
        ondragend="app.onCardDragEnd(event)" data-page-node-id="Htcc3SEAqaBE4ye4fHpVJz">
-    <div class="card-title sortable-handle" draggable="true" title="拖我可调整卡片顺序"
+    <div class="card-title sortable-handle" draggable="true" title="点击收起/展开 · 拖我可调整顺序"
+         onclick="app.toggleCard('summary')"
          ondragstart="app.onCardDragStart(event,'summary')" data-page-node-id="iTCSf3K27DVeJoBlym92ko">
-      <span class="icon" data-page-node-id="TiYlsHBUCrxVCN6FiDk9fF">📊</span> 本月汇总
+      <span class="icon" data-page-node-id="TiYlsHBUCrxVCN6FiDk9fF">📊</span> 本月汇总 <span class="card-collapse-chevron">▾</span>
       <span class="card-sort" data-page-node-id="EvilYSSGjgSj5JSoXBcZlb">
         <button onclick="event.stopPropagation(); app.moveCard('summary',-1)" title="上移" data-page-node-id="NVGYWnwF2TWqNMBkNagGO2">↑</button>
         <button onclick="event.stopPropagation(); app.moveCard('summary',1)" title="下移" data-page-node-id="lAs3kOT6iMYGDRLtzKw9PD">↓</button>
       </span>
     </div>
-    <div id="summaryContent" data-page-node-id="OeamCKV08ceKA6mTmCcSVD"></div>
+    <div class="card-body">
+      <div id="summaryContent" data-page-node-id="OeamCKV08ceKA6mTmCcSVD"></div>
+    </div>
   </div>
 
   <!-- ⑥ 统计分析 -->
@@ -1214,16 +1235,19 @@ tbody tr.no-spend .row-total {
        ondragover="app.onCardDragOver(event)"
        ondrop="app.onCardDrop(event,'analytics')"
        ondragend="app.onCardDragEnd(event)" data-page-node-id="SwEKjzkBHg0C7wbHva3ny7">
-    <div class="card-title sortable-handle" draggable="true" title="拖我可调整卡片顺序"
+    <div class="card-title sortable-handle" draggable="true" title="点击收起/展开 · 拖我可调整顺序"
+         onclick="app.toggleCard('analytics')"
          ondragstart="app.onCardDragStart(event,'analytics')" data-page-node-id="jDOyjZT5IOk5AYPyiMHLPG">
-      <span class="icon" data-page-node-id="59DJG9JVT3NbdgXMolumCM">📈</span> 统计分析
+      <span class="icon" data-page-node-id="59DJG9JVT3NbdgXMolumCM">📈</span> 统计分析 <span class="card-collapse-chevron">▾</span>
       <span class="card-sort" data-page-node-id="E45T7UCKtZzAL3thjXPVMV">
         <button onclick="event.stopPropagation(); app.moveCard('analytics',-1)" title="上移" data-page-node-id="bFhFhRrMfEvgBHXjJfSCgi">↑</button>
         <button onclick="event.stopPropagation(); app.moveCard('analytics',1)" title="下移" data-page-node-id="XHwXCRvFCxTDOj9bph30TV">↓</button>
       </span>
     </div>
-    <div class="analytics-range" id="analyticsRange" data-page-node-id="UmTyLqoAVxvVDXeEMOUDyh"></div>
-    <div id="analyticsContent" data-page-node-id="W0rxjeqe1UbNLjohyDlukC"></div>
+    <div class="card-body">
+      <div class="analytics-range" id="analyticsRange" data-page-node-id="UmTyLqoAVxvVDXeEMOUDyh"></div>
+      <div id="analyticsContent" data-page-node-id="W0rxjeqe1UbNLjohyDlukC"></div>
+    </div>
   </div>
 
   <!-- ⑦ 还款计划（只展示，不计入账务计算） -->
@@ -1231,9 +1255,10 @@ tbody tr.no-spend .row-total {
        ondragover="app.onCardDragOver(event)"
        ondrop="app.onCardDrop(event,'repay')"
        ondragend="app.onCardDragEnd(event)">
-    <div class="card-title sortable-handle" draggable="true" title="拖我可调整卡片顺序"
+    <div class="card-title sortable-handle" draggable="true" title="点击收起/展开 · 拖我可调整顺序"
+         onclick="app.toggleCard('repay')"
          ondragstart="app.onCardDragStart(event,'repay')">
-      <span class="icon">📅</span> 还款计划
+      <span class="icon">📅</span> 还款计划 <span class="card-collapse-chevron">▾</span>
       <span class="title-hint">（只展示 · 不计入账）</span>
       <span class="budget-total" id="repayTotal"></span>
       <span class="card-sort">
@@ -1241,7 +1266,9 @@ tbody tr.no-spend .row-total {
         <button onclick="event.stopPropagation(); app.moveCard('repay',1)" title="下移">↓</button>
       </span>
     </div>
-    <div id="repayBody"></div>
+    <div class="card-body">
+      <div id="repayBody"></div>
+    </div>
   </div>
 
   <!-- 操作按钮 -->
@@ -1358,13 +1385,14 @@ class LedgerApp {
     this.month = new Date().getMonth() + 1;
     this.columns = JSON.parse(JSON.stringify(DEFAULT_COLUMNS));
     this.nextColId = 0;
-    this.budgetVisible = true;
     this.viewMode = 'calendar'; // calendar | table
     this.summaryView = 'pie'; // pie | bar | table
     this.analyticsRange = 'all'; // 1m | 3m | 6m | year | all
     this.trackingSigns = { salary:'+', insurance:'+', housingFund:'+' }; // 旧字段，向后兼容用
     this.incomeItems = this._defaultIncomeItems('', '', '', null);       // 收入项（可增删改，主数据）
     this.ledgerExpanded = false;
+    // 卡片折叠（v8.34）：除「每日记账」「本月汇总」外默认折叠；未列出的卡默认展开
+    this.collapsedCards = { income:true, budget:true, assets:true, analytics:true, repay:true };
     this.todos = [];          // 提醒与待办（跨月持续状态，独立全局键）
     this.todoFormOpen = false;
     this.editingTodoId = null;
@@ -1642,12 +1670,17 @@ class LedgerApp {
   prevMonth() { this.setMonth(-1); }
   nextMonth() { this.setMonth(1); }
 
-  toggleBudget() {
-    this.budgetVisible = !this.budgetVisible;
-    const grid = document.getElementById('budgetGrid');
-    const toggle = document.getElementById('budgetToggle');
-    grid.style.display = this.budgetVisible ? '' : 'none';
-    toggle.textContent = this.budgetVisible ? '收起 ▲' : '展开 ▼';
+  toggleCard(id) {
+    this.collapsedCards[id] = !this.collapsedCards[id];
+    this._applyCardCollapse();
+  }
+
+  // 按 collapsedCards 状态给每张卡加/去 collapsed 类（幂等，可在每次 render 末尾调用）
+  _applyCardCollapse() {
+    CARD_ORDER_DEFAULT.forEach(id => {
+      const card = document.querySelector(`.sortable-card[data-card="${id}"]`);
+      if (card) card.classList.toggle('collapsed', !!this.collapsedCards[id]);
+    });
   }
 
   // ── Column Management ──
@@ -2342,6 +2375,7 @@ class LedgerApp {
     this.renderSummary();
     this.renderAnalytics();
     this.renderBackupCard();
+    this._applyCardCollapse();
   }
 
   switchView(mode) {
@@ -4132,7 +4166,7 @@ class LedgerApp {
 
   // ── ⑥ 渲染 ────────────────────────────────────
   // ══════════════════════════════════════════════════════════
-  //  📅 还款计划：默认只显示当月 + 详情可展开/收起 + 新增「整体待还」总额（v8.33） + 循环次数·当月应还总额·只展示不计入账（v8.32） + 📐 收入项·存款目标不再溢出卡片（minmax(0,1fr)）+ 删「默认…」提示 + 输入框风格统一（v8.31） + 🏷️ 当前存款→当月存款·存款外账下沉·存款目标两列（v8.30） + 📱 记账弹框可滚动·按钮固定（v8.29） + 🗑️ 删「提醒与待办」+「数据保险箱」卡片·备份改为底部按钮·存款外账去解释词（v8.28） + 🧹 界面精简·每日记账置顶·保险箱只留「立即备份」（v8.27） + 🧾 总欠款自动抵累计结余（v8.26） + 💰 当月存款=本月结余（v8.25） + 🔒 各记各的·不共享（v8.24） + 💾 保存失败不静默（v8.23） + ☁️ 云同步（v8.17/v8.22 诚实化） + 📍 数据位置（v8.18） + 📝 备注不丢（v8.19） + 🔍 单项 Top5（v8.20/v8.21 饼图修复）
+  //  🗂️ 卡片默认折叠：除「每日记账」「本月汇总」外，其余模块点标题收起/展开，默认折叠（v8.34） + 📅 还款计划：默认只显示当月 + 详情可展开/收起 + 新增「整体待还」总额（v8.33） + 循环次数·当月应还总额·只展示不计入账（v8.32） + 📐 收入项·存款目标不再溢出卡片（minmax(0,1fr)）+ 删「默认…」提示 + 输入框风格统一（v8.31） + 🏷️ 当前存款→当月存款·存款外账下沉·存款目标两列（v8.30） + 📱 记账弹框可滚动·按钮固定（v8.29） + 🗑️ 删「提醒与待办」+「数据保险箱」卡片·备份改为底部按钮·存款外账去解释词（v8.28） + 🧹 界面精简·每日记账置顶·保险箱只留「立即备份」（v8.27） + 🧾 总欠款自动抵累计结余（v8.26） + 💰 当月存款=本月结余（v8.25） + 🔒 各记各的·不共享（v8.24） + 💾 保存失败不静默（v8.23） + ☁️ 云同步（v8.17/v8.22 诚实化） + 📍 数据位置（v8.18） + 📝 备注不丢（v8.19） + 🔍 单项 Top5（v8.20/v8.21 饼图修复）
   //  账目自动存到云端：换手机 / 清缓存 / 换入口都不会丢，
   //  也不用手找备份文件。后端是 CloudBase 云函数，前端零 SDK。
   //  ⚠️ 数据隔离（v8.24 · 老妹定的规矩）：【每人一份，各记各的，绝不共享】。
