@@ -951,13 +951,36 @@ tbody tr.no-spend .row-total {
 .assets-empty { color:var(--ink-3); font-size:12px; padding:4px 2px 0; line-height:1.8; }
 /* 还款计划（v8.32）：只展示、不计入账务 */
 .repay-total {
-  display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;
-  background:linear-gradient(135deg, var(--mint-soft), #fff);
-  border:1px solid var(--mint); border-radius:12px; padding:12px 14px; margin-bottom:10px;
+  display:flex; align-items:stretch; gap:8px; flex-wrap:wrap;
+  margin-bottom:10px;
 }
-.repay-total .rt-label { font-size:13px; color:var(--ink-2); font-weight:600; }
-.repay-total .rt-value { font-size:22px; font-weight:800; color:var(--mint-dark); font-family:"SF Mono","Menlo",monospace; }
-.repay-total .rt-sub { font-size:11px; color:var(--ink-3); margin-left:auto; }
+.repay-total .rt-box {
+  flex:1 1 130px; min-width:0;
+  background:linear-gradient(135deg, var(--mint-soft), #fff);
+  border:1px solid var(--mint); border-radius:12px; padding:10px 14px;
+  display:flex; flex-direction:column; gap:3px;
+}
+.repay-total .rt-label { font-size:12px; color:var(--ink-2); font-weight:600; }
+.repay-total .rt-value { font-size:21px; font-weight:800; color:var(--mint-dark); font-family:"SF Mono","Menlo",monospace; }
+.repay-total .rt-sub { font-size:11px; color:var(--ink-3); }
+/* 当月要还列表（只读紧凑行，v8.33） */
+.repay-month { display:flex; flex-direction:column; gap:6px; margin-bottom:8px; }
+.repay-month-row {
+  display:flex; align-items:center; gap:8px;
+  background:#fff; border:1px solid var(--line); border-radius:10px;
+  padding:8px 12px; font-size:13px; min-width:0;
+}
+.repay-month-row .rm-name { flex:1; min-width:0; font-weight:600; color:var(--ink); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.repay-month-row .rm-day { font-size:11px; color:var(--ink-2); background:var(--cream); border-radius:8px; padding:2px 7px; white-space:nowrap; }
+.repay-month-row .rm-amt { font-weight:800; color:var(--mint-dark); font-family:"SF Mono","Menlo",monospace; white-space:nowrap; }
+/* 展开/收起全部计划 */
+.repay-toggle {
+  width:100%; border:1px dashed var(--line); background:#fff; border-radius:10px;
+  padding:8px; font-size:12px; color:var(--ink-2); cursor:pointer; margin-bottom:8px;
+  font-family:inherit;
+}
+.repay-toggle:hover { border-color:var(--mint-dark); color:var(--mint-dark); }
+.repay-detail.hidden { display:none; }
 .repay-item {
   background:var(--cream); border:1px solid var(--line); border-radius:10px;
   padding:9px 10px; margin-bottom:8px; position:relative;
@@ -1351,6 +1374,7 @@ class LedgerApp {
     this.assetsEditId = null;
     // 还款计划（📅 跨月全局，独立键 ledger_repay_plan_v1，只展示不计入账务）
     this.repayPlan = [];
+    this.repayShowAll = false;   // v8.33：详情列表默认收缩，只显示当月要还；点「查看全部」展开
     // 数据保险箱（v8.12）
     this._backupHandle = null;
     this._backupPerm = null;
@@ -3570,6 +3594,28 @@ class LedgerApp {
     return { total: this._round2(total), count };
   }
 
+  // 整体待还总金额 = Σ(剩余期数 × 每月金额)；「一直还」（无限期）无法算有限总额，单独计数不计入
+  _repayGrandTotal() {
+    let total = 0, periods = 0, infinite = 0;
+    (this.repayPlan || []).forEach(p => {
+      const amt = this._assetNum(p.amount);
+      if (amt <= 0) return;
+      const mk = p.startMonth;
+      const times = parseInt(p.times, 10);
+      if (!mk || !/^\d{4}-\d{2}$/.test(mk)) { infinite++; return; }  // 没起始月 → 视为一直还，无法算总额
+      const sy = +mk.slice(0, 4), sm = +mk.slice(5, 7);
+      const curIndex = (this.year - sy) * 12 + (this.month - sm);
+      let remaining;
+      if (times && times > 0) {
+        remaining = curIndex < 0 ? times : Math.max(0, times - curIndex);  // 未开始=全期；已过 curIndex 期
+      } else {
+        infinite++; return;  // 循环次数留空/0 = 一直还 → 无法算有限总额
+      }
+      if (remaining > 0) { total += amt * remaining; periods += remaining; }
+    });
+    return { total: this._round2(total), periods, infinite };
+  }
+
   // 状态文案：第几期 / 未开始 / 已还清 / 循环中
   _repayStatusText(p) {
     const mk = p.startMonth;
@@ -3605,13 +3651,18 @@ class LedgerApp {
     const el = document.getElementById('repayBody');
     if (!el) return;
     const esc = s => this._escapeHtml(s == null ? '' : String(s));
-    const { total, count } = this._repayMonthTotal();
+    const { total: monthTotal, count } = this._repayMonthTotal();
+    const { total: grandTotal, infinite } = this._repayGrandTotal();
     const plans = (this.repayPlan || []).slice().sort((a, b) => {
       const da = parseInt(a.day, 10), db = parseInt(b.day, 10);
       const na = isNaN(da) ? 99 : da, nb = isNaN(db) ? 99 : db;
       return na - nb;
     });
 
+    // 当月要还的（只读紧凑行）
+    const monthPlans = plans.filter(p => this._repayActiveInMonth(p) && this._assetNum(p.amount) > 0);
+
+    // 编辑卡片（详情列表，默认收起）
     const item = p => `
       <div class="repay-item">
         <div class="rp-head">
@@ -3632,22 +3683,62 @@ class LedgerApp {
         ${this._repayStatusText(p)}
       </div>`;
 
-    el.innerHTML = `
+    const totalsHtml = `
       <div class="repay-total">
-        <span class="rt-label">${this.year}年${this.month}月应还</span>
-        <span class="rt-value">¥${this._money(total)}</span>
-        <span class="rt-sub">${count} 笔 · 只展示不计入账</span>
-      </div>
-      ${plans.length ? plans.map(item).join('') : '<div class="assets-empty">暂无还款计划，点下方「＋ 添加还款」</div>'}
-      <div style="margin-top:2px;">
-        <button class="mini-btn ok" onclick="app.addRepayPlan()">＋ 添加还款</button>
-      </div>
-    `;
+        <div class="rt-box">
+          <span class="rt-label">📅 当月应还${count ? ` · ${count} 笔` : ''}</span>
+          <span class="rt-value">¥${this._money(monthTotal)}</span>
+        </div>
+        <div class="rt-box">
+          <span class="rt-label">💳 整体待还${infinite ? '（不含一直还）' : ''}</span>
+          <span class="rt-value">¥${this._money(grandTotal)}</span>
+        </div>
+      </div>`;
+
+    if (!plans.length) {
+      el.innerHTML = `
+        ${totalsHtml}
+        <div class="assets-empty">暂无还款计划，点下方「＋ 添加还款」</div>
+        <div style="margin-top:2px;">
+          <button class="mini-btn ok" onclick="app.addRepayPlan()">＋ 添加还款</button>
+        </div>`;
+      return;
+    }
+
+    const showAll = !!this.repayShowAll;
+    const toggleLabel = showAll ? '收起全部计划 ▴' : `查看全部计划（${plans.length} 笔）▾`;
+    const monthRows = monthPlans.map(p => {
+      const day = parseInt(p.day, 10);
+      const name = p.name ? esc(p.name) : '未命名';
+      return `<div class="repay-month-row">
+        <span class="rm-name">${name}</span>
+        ${!isNaN(day) && day > 0 ? `<span class="rm-day">${day}号</span>` : ''}
+        <span class="rm-amt">¥${this._money(this._assetNum(p.amount))}</span>
+      </div>`;
+    }).join('');
+    const monthEmpty = monthPlans.length ? '' : '<div class="assets-empty">本月无应还</div>';
+
+    el.innerHTML = `
+      ${totalsHtml}
+      <div class="repay-month">${monthRows || monthEmpty}</div>
+      <button class="repay-toggle" onclick="app.toggleRepayDetail()">${toggleLabel}</button>
+      <div class="repay-detail${showAll ? '' : ' hidden'}" id="repayDetail">
+        ${plans.map(item).join('')}
+        <div style="margin-top:2px;">
+          <button class="mini-btn ok" onclick="app.addRepayPlan()">＋ 添加还款</button>
+        </div>
+      </div>`;
+  }
+
+  toggleRepayDetail() {
+    this.repayShowAll = !this.repayShowAll;
+    this.renderRepayPlan();
   }
 
   addRepayPlan() {
     const p = { id: 'r' + Math.random().toString(36).slice(2, 8), name:'', day:'', amount:'', startMonth: this._curMonthKey(), times:'' };
     (this.repayPlan || (this.repayPlan = [])).push(p);
+    this.repayShowAll = true;   // 新增后自动展开详情，方便填这条计划
     this.saveRepayPlan();
     this.renderRepayPlan();
   }
@@ -4041,7 +4132,7 @@ class LedgerApp {
 
   // ── ⑥ 渲染 ────────────────────────────────────
   // ══════════════════════════════════════════════════════════
-  //  📅 还款计划（循环次数·当月应还总额·只展示不计入账）（v8.32） + 📐 收入项·存款目标不再溢出卡片（minmax(0,1fr)）+ 删「默认…」提示 + 输入框风格统一（v8.31） + 🏷️ 当前存款→当月存款·存款外账下沉·存款目标两列（v8.30） + 📱 记账弹框可滚动·按钮固定（v8.29） + 🗑️ 删「提醒与待办」+「数据保险箱」卡片·备份改为底部按钮·存款外账去解释词（v8.28） + 🧹 界面精简·每日记账置顶·保险箱只留「立即备份」（v8.27） + 🧾 总欠款自动抵累计结余（v8.26） + 💰 当月存款=本月结余（v8.25） + 🔒 各记各的·不共享（v8.24） + 💾 保存失败不静默（v8.23） + ☁️ 云同步（v8.17/v8.22 诚实化） + 📍 数据位置（v8.18） + 📝 备注不丢（v8.19） + 🔍 单项 Top5（v8.20/v8.21 饼图修复）
+  //  📅 还款计划：默认只显示当月 + 详情可展开/收起 + 新增「整体待还」总额（v8.33） + 循环次数·当月应还总额·只展示不计入账（v8.32） + 📐 收入项·存款目标不再溢出卡片（minmax(0,1fr)）+ 删「默认…」提示 + 输入框风格统一（v8.31） + 🏷️ 当前存款→当月存款·存款外账下沉·存款目标两列（v8.30） + 📱 记账弹框可滚动·按钮固定（v8.29） + 🗑️ 删「提醒与待办」+「数据保险箱」卡片·备份改为底部按钮·存款外账去解释词（v8.28） + 🧹 界面精简·每日记账置顶·保险箱只留「立即备份」（v8.27） + 🧾 总欠款自动抵累计结余（v8.26） + 💰 当月存款=本月结余（v8.25） + 🔒 各记各的·不共享（v8.24） + 💾 保存失败不静默（v8.23） + ☁️ 云同步（v8.17/v8.22 诚实化） + 📍 数据位置（v8.18） + 📝 备注不丢（v8.19） + 🔍 单项 Top5（v8.20/v8.21 饼图修复）
   //  账目自动存到云端：换手机 / 清缓存 / 换入口都不会丢，
   //  也不用手找备份文件。后端是 CloudBase 云函数，前端零 SDK。
   //  ⚠️ 数据隔离（v8.24 · 老妹定的规矩）：【每人一份，各记各的，绝不共享】。
