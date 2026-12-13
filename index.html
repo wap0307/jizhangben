@@ -981,6 +981,7 @@ tbody tr.no-spend .row-total {
 .repay-month-row .rm-name { flex:1; min-width:0; font-weight:600; color:var(--ink); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .repay-month-row .rm-day { font-size:11px; color:var(--ink-2); background:var(--cream); border-radius:8px; padding:2px 7px; white-space:nowrap; }
 .repay-month-row .rm-amt { font-weight:800; color:var(--mint-dark); font-family:"SF Mono","Menlo",monospace; white-space:nowrap; }
+.repay-month-row .rm-total { font-size:11px; color:var(--ink-2); white-space:nowrap; }
 /* 展开/收起全部计划 */
 .repay-toggle {
   width:100%; border:1px dashed var(--line); background:#fff; border-radius:10px;
@@ -3650,23 +3651,33 @@ class LedgerApp {
     return { total: this._round2(total), periods, infinite };
   }
 
-  // 状态文案：第几期 / 未开始 / 已还清 / 循环中
+  // 每一笔的总金额 = 每月金额 × 循环次数；一直还（次数留空/0 或无金额）返回 null
+  _repayPlanTotal(p) {
+    const amt = this._assetNum(p.amount);
+    const times = parseInt(p.times, 10);
+    if (amt <= 0 || !times || times <= 0) return null;
+    return this._round2(amt * times);
+  }
+
+  // 状态文案：第几期 / 未开始 / 已还清 / 循环中（附每一笔总金额）
   _repayStatusText(p) {
     const mk = p.startMonth;
+    const tot = this._repayPlanTotal(p);
+    const totSuffix = tot != null ? ` · 总 ¥${this._money(tot)}` : '';
     if (!mk || !/^\d{4}-\d{2}$/.test(mk)) {
-      return `<div class="rp-status on">循环中（每月还）</div>`;
+      return `<div class="rp-status on">循环中（每月还）${totSuffix}</div>`;
     }
     const sy = +mk.slice(0, 4), sm = +mk.slice(5, 7);
     const curIndex = (this.year - sy) * 12 + (this.month - sm);
     const times = parseInt(p.times, 10);
     if (curIndex < 0) {
-      return `<div class="rp-status off">${sy}年${sm}月开始</div>`;
+      return `<div class="rp-status off">${sy}年${sm}月开始${totSuffix}</div>`;
     }
     if (times && times > 0) {
       if (curIndex >= times) {
-        return `<div class="rp-status off">已还清（共 ${times} 期）</div>`;
+        return `<div class="rp-status off">已还清（共 ${times} 期）${totSuffix}</div>`;
       }
-      return `<div class="rp-status on">第 ${curIndex + 1}/${times} 期</div>`;
+      return `<div class="rp-status on">第 ${curIndex + 1}/${times} 期${totSuffix}</div>`;
     }
     return `<div class="rp-status on">已循环 ${curIndex + 1} 个月</div>`;
   }
@@ -3744,10 +3755,12 @@ class LedgerApp {
     const monthRows = monthPlans.map(p => {
       const day = parseInt(p.day, 10);
       const name = p.name ? esc(p.name) : '未命名';
+      const tot = this._repayPlanTotal(p);
       return `<div class="repay-month-row">
         <span class="rm-name">${name}</span>
         ${!isNaN(day) && day > 0 ? `<span class="rm-day">${day}号</span>` : ''}
         <span class="rm-amt">¥${this._money(this._assetNum(p.amount))}</span>
+        ${tot != null ? `<span class="rm-total">总 ¥${this._money(tot)}</span>` : ''}
       </div>`;
     }).join('');
     const monthEmpty = monthPlans.length ? '' : '<div class="assets-empty">本月无应还</div>';
@@ -4166,7 +4179,7 @@ class LedgerApp {
 
   // ── ⑥ 渲染 ────────────────────────────────────
   // ══════════════════════════════════════════════════════════
-  //  🗂️ 卡片默认折叠：除「每日记账」「本月汇总」外，其余模块点标题收起/展开，默认折叠（v8.34） + 📅 还款计划：默认只显示当月 + 详情可展开/收起 + 新增「整体待还」总额（v8.33） + 循环次数·当月应还总额·只展示不计入账（v8.32） + 📐 收入项·存款目标不再溢出卡片（minmax(0,1fr)）+ 删「默认…」提示 + 输入框风格统一（v8.31） + 🏷️ 当前存款→当月存款·存款外账下沉·存款目标两列（v8.30） + 📱 记账弹框可滚动·按钮固定（v8.29） + 🗑️ 删「提醒与待办」+「数据保险箱」卡片·备份改为底部按钮·存款外账去解释词（v8.28） + 🧹 界面精简·每日记账置顶·保险箱只留「立即备份」（v8.27） + 🧾 总欠款自动抵累计结余（v8.26） + 💰 当月存款=本月结余（v8.25） + 🔒 各记各的·不共享（v8.24） + 💾 保存失败不静默（v8.23） + ☁️ 云同步（v8.17/v8.22 诚实化） + 📍 数据位置（v8.18） + 📝 备注不丢（v8.19） + 🔍 单项 Top5（v8.20/v8.21 饼图修复）
+  //  💰 还款计划每笔总金额：每月金额 × 循环次数（一直还=无总金额）（v8.35） + 🗂️ 卡片默认折叠：除「每日记账」「本月汇总」外，其余模块点标题收起/展开，默认折叠（v8.34） + 📅 还款计划：默认只显示当月 + 详情可展开/收起 + 新增「整体待还」总额（v8.33） + 循环次数·当月应还总额·只展示不计入账（v8.32） + 📐 收入项·存款目标不再溢出卡片（minmax(0,1fr)）+ 删「默认…」提示 + 输入框风格统一（v8.31） + 🏷️ 当前存款→当月存款·存款外账下沉·存款目标两列（v8.30） + 📱 记账弹框可滚动·按钮固定（v8.29） + 🗑️ 删「提醒与待办」+「数据保险箱」卡片·备份改为底部按钮·存款外账去解释词（v8.28） + 🧹 界面精简·每日记账置顶·保险箱只留「立即备份」（v8.27） + 🧾 总欠款自动抵累计结余（v8.26） + 💰 当月存款=本月结余（v8.25） + 🔒 各记各的·不共享（v8.24） + 💾 保存失败不静默（v8.23） + ☁️ 云同步（v8.17/v8.22 诚实化） + 📍 数据位置（v8.18） + 📝 备注不丢（v8.19） + 🔍 单项 Top5（v8.20/v8.21 饼图修复）
   //  账目自动存到云端：换手机 / 清缓存 / 换入口都不会丢，
   //  也不用手找备份文件。后端是 CloudBase 云函数，前端零 SDK。
   //  ⚠️ 数据隔离（v8.24 · 老妹定的规矩）：【每人一份，各记各的，绝不共享】。
